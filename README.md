@@ -71,14 +71,23 @@ the validation steels (`results/training_log.csv`).
 **Reading the numbers** (computed from `results/test_per_image.csv`):
 - The model finds most labelled MA (recall 0.62 on steel 12, 0.84 on steel 2) but also marks a lot of MA that
   is not labelled (precision 0.30 and 0.54). It predicts more MA than labelled in 87 % of the test images.
-- This matches the label limitation below (similar-looking islands that fewer than 2 experts marked count as
-  background), but this run does not prove it: the overlays have to be checked island by island.
+- In the overlay examples of steel 2, most false alarms (red) sit on bright blocky islands that look like the
+  labelled ones but have no expert polygon: consistent with the label limitation below (islands that fewer than
+  2 experts marked count as background). In steel 12 some false alarms follow smooth ridges and boundaries,
+  which look like genuine model errors. This is a visual check of 4 images, not an expert re-annotation.
 - Per image, predicted and labelled MA fractions are strongly correlated (r = 0.88): the model ranks images by
   MA content well, but over-estimates the amount.
 - Two test steels only: the gap between steel 12 (0.25) and steel 2 (0.49) shows how much one split depends on
   which steels it holds; cross-validation (below) is needed before quoting a single number.
 
-Overlay examples: `results/overlay_examples/` (yellow = correct, red = false alarm, green = missed).
+**Examples** (left: SEM image; right: prediction vs. labels; yellow = correct, red = false alarm, green = missed).
+More in `results/overlay_examples/`.
+
+Steel 2, image IoU 0.56:
+![Steel 2 example](results/overlay_examples/steel2_img_01822_iou0.56.png)
+
+Steel 12, image IoU 0.27:
+![Steel 12 example](results/overlay_examples/steel12_img_01193_iou0.27.png)
 
 ## Limitations and next steps
 - **Labels are not exhaustive.** Only islands that at least 2 experts marked have polygons; islands that look
