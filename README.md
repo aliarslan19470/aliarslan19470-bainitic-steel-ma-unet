@@ -1,5 +1,7 @@
 # MA-island segmentation in bainitic steel SEM images (baseline)
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/aliarslan19470/bainitic-steel-ma-unet/blob/main/colab_run.ipynb)
+
 Code sample for my research proposal *"Quantifying Blocky Martensite–Austenite Constituents in
 Laser-Cladded Nano-Bainitic Coatings from SEM Images"* (step 1: baseline on public data).
 
