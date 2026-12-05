@@ -37,7 +37,8 @@ def env(tmp_path, monkeypatch):
                  "METADATA_CSV": raw / "metadata.csv", "RESULTS_DIR": tmp_path / "results",
                  "COL_IMAGE": "image_name", "COL_POLYGON": "polygon", "COL_AGREEMENT": "n_experts",
                  "COL_EXPERT": None, "N_EXPERTS": 3, "POLY_COORD_SIZE": None, "COL_SPECIMEN": "sample_id",
-                 "COL_TEMPERATURE": None, "INCLUDE_IMAGES_WITHOUT_POLYGONS": True}.items():
+                 "COL_TEMPERATURE": None, "INCLUDE_IMAGES_WITHOUT_POLYGONS": True,
+                 "CSV_SEP": ",", "POI_CSV": None, "COL_POINT": "point"}.items():
         monkeypatch.setattr(C, k, v)
     return tmp_path
 
@@ -162,11 +163,46 @@ def test_per_expert_rows_are_averaged(env, monkeypatch):
     assert m[55, 55] == 85 and not majority(m)[55, 55]
 
 
+def test_aachen_heerlen_format_poi_agreement(env, monkeypatch):
+    """The real dataset: ';'-separated CSVs, each polygon tied to a point that 2 or 3 experts marked."""
+    poi_csv = C.RAW_DIR / "poi.csv"
+    monkeypatch.setattr(C, "COL_AGREEMENT", None)
+    monkeypatch.setattr(C, "CSV_SEP", ";")
+    monkeypatch.setattr(C, "POI_CSV", poi_csv)
+    for name in ("a", "empty", "never_annotated"):
+        save_img(f"{name}.png", 60, 60)
+    pd.DataFrame([
+        {"image_name": "a.png", "point": "(5, 5)", "polygon": "[(0, 0), (20, 0), (20, 20), (0, 20)]"},
+        {"image_name": "a.png", "point": "(40, 40)", "polygon": "[(30, 30), (50, 30), (50, 50), (30, 50)]"},
+        {"image_name": "a.png", "point": "(55, 5)", "polygon": "[(52, 0), (59, 0), (59, 9)]"},  # point not in POI
+    ]).to_csv(C.POLYGON_CSV, sep=";", index=False)
+    pd.DataFrame([
+        {"image_name": "a.png", "A": "[(5, 5), (40, 40)]", "B": "[(5, 5)]", "C": "[(40, 40)]",
+         "doubleAgreement": "[(5, 5), (40, 40)]", "tripleAgreement": "[(5, 5)]"},
+        {"image_name": "empty.png", "A": "[]", "B": "[]", "C": "[]", "doubleAgreement": "[]",
+         "tripleAgreement": float("nan")},
+    ]).to_csv(poi_csv, sep=";", index=False)
+    stats = make_masks.build_masks()
+    m = read_mask("a")
+    assert m[10, 10] == 255 and m[40, 40] == 170, "3/3 experts -> 255, 2/3 -> 170"
+    assert stats["skipped"] == 1 and m[3, 56] == 0, "a polygon whose point has no agreement is skipped"
+    assert stats["empty"] == 1 and read_mask("empty").max() == 0, "annotated image without MA -> empty mask"
+    assert not (C.MASK_DIR / "never_annotated.png").exists(), "never-annotated image must get no mask"
+
+
+def test_specimen_ids_read_as_text(env):
+    """Steel types '01' and '1' are different steels: they must not merge into one specimen."""
+    rows = [{"image_name": f"x{i}.png", "sample_id": sid} for i, sid in enumerate(["01", "1", "2", "3", "4", "5"] * 2)]
+    write_masks_and_meta(rows)
+    split_data.make_split()
+    assert pd.read_csv(C.SPLIT_FILE, dtype={"sample_id": str}).sample_id.nunique() == 6
+
+
 def test_both_agreement_columns_set_is_rejected(env, monkeypatch):
     monkeypatch.setattr(C, "COL_EXPERT", "expert")
     save_img("x.png", 20, 20)
     write_polys([{"image_name": "x", "expert": "A", "polygon": square(1, 1, 5, 5), "n_experts": 1}])
-    with pytest.raises(ValueError, match="not both"):
+    with pytest.raises(ValueError, match="only one"):
         make_masks.build_masks()
 
 
@@ -236,6 +272,14 @@ def test_16bit_rescaled_to_full_range_not_clipped(tmp_path):
     rgb = tmp_path / "rgb.png"
     Image.fromarray(np.full((4, 4, 3), 200, np.uint8)).save(rgb)
     assert imageio_utils.read_gray_uint8(rgb).shape == (4, 4)
+
+
+def test_palette_png_is_read_as_grey_levels(tmp_path):
+    """The dataset's PNGs are palette ('P') images: read the grey value, not the palette index."""
+    im = Image.fromarray(np.array([[0, 1], [2, 3]], np.uint8), mode="P")
+    im.putpalette([200, 200, 200, 10, 10, 10, 90, 90, 90, 255, 255, 255] + [0] * 756)  # not a grey ramp
+    im.save(tmp_path / "p.png")
+    assert imageio_utils.read_gray_uint8(tmp_path / "p.png").tolist() == [[200, 10], [90, 255]]
 
 
 # =========================================================================== zero-MA images
@@ -458,7 +502,7 @@ def test_predict_figure_prints_no_number():
 
 def test_readme_states_licence_metrics_and_ma_not_ra():
     readme = (ROOT / "README.md").read_text().lower()
-    assert "licence" in readme and "to be confirmed" in readme
+    assert "licence: cc0" in readme
     assert "pooled" in readme and "per-image" in readme and "area fraction" in readme
     assert "not pure retained austenite" in readme
 

@@ -41,7 +41,7 @@ def choose_specimens(specimens, rng):
 
 
 def make_split():
-    meta = pd.read_csv(C.METADATA_CSV)
+    meta = pd.read_csv(C.METADATA_CSV, dtype={C.COL_SPECIMEN: str})  # '01' must stay '01'
     if C.COL_IMAGE not in meta.columns:
         raise KeyError(f"column '{C.COL_IMAGE}' not in {C.METADATA_CSV.name}; columns are {list(meta.columns)}")
     meta["stem"] = meta[C.COL_IMAGE].map(stem_key)

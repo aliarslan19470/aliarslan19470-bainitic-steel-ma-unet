@@ -14,10 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import config as C  # noqa: E402
 
 TMP = Path(__file__).resolve().parent / "_tmp"
-C.RAW_DIR, C.IMAGE_DIR = TMP / "raw", TMP / "raw" / "images"
-C.MASK_DIR, C.SPLIT_FILE = TMP / "masks", TMP / "splits.csv"
-C.POLYGON_CSV, C.METADATA_CSV = TMP / "raw" / "polygons.csv", TMP / "raw" / "metadata.csv"
-C.COL_AGREEMENT = "n_experts"
 
 import make_masks  # noqa: E402
 import split_data  # noqa: E402
@@ -27,7 +23,17 @@ from metrics import iou_dice  # noqa: E402
 from patches import PatchSampler  # noqa: E402
 
 
+def use_fake_config():
+    """Point config at the fake dataset. Done inside main(), so importing this file changes nothing."""
+    C.RAW_DIR, C.IMAGE_DIR = TMP / "raw", TMP / "raw" / "images"
+    C.MASK_DIR, C.SPLIT_FILE = TMP / "masks", TMP / "splits.csv"
+    C.POLYGON_CSV, C.METADATA_CSV = TMP / "raw" / "polygons.csv", TMP / "raw" / "metadata.csv"
+    C.COL_AGREEMENT = "n_experts"
+    C.COL_IMAGE, C.COL_SPECIMEN, C.CSV_SEP, C.POI_CSV = "image_name", "sample_id", ",", None
+
+
 def make_fake():
+    use_fake_config()
     shutil.rmtree(TMP, ignore_errors=True)
     C.IMAGE_DIR.mkdir(parents=True)
     polys, meta = [], []

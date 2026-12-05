@@ -17,7 +17,7 @@ def main():
     print(f"Found {len(csvs)} CSV files under {RAW_DIR}\n")
     for f in csvs:
         try:
-            df = pd.read_csv(f, nrows=5)
+            df = pd.read_csv(f, nrows=5, sep=None, engine="python")  # detects ',' or ';'
             print(f"== {f.relative_to(RAW_DIR)} ==")
             print("columns:", list(df.columns))
             print(df.head(3).to_string(), "\n")

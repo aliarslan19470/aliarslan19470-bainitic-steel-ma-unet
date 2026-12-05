@@ -51,7 +51,7 @@ def main():
     random.seed(C.SEED); np.random.seed(C.SEED); torch.manual_seed(C.SEED)
     torch.backends.cudnn.benchmark = False      # reproducible convolutions
     torch.backends.cudnn.deterministic = True
-    split = pd.read_csv(C.SPLIT_FILE)
+    split = pd.read_csv(C.SPLIT_FILE, dtype={C.COL_SPECIMEN: str})
     train_s = split.loc[split.split == "train", "stem"].tolist()
     val_s = split.loc[split.split == "val", "stem"].tolist()
     if not train_s or not val_s:

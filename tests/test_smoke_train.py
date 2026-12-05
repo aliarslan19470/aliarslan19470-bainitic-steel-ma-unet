@@ -1,7 +1,9 @@
 """End-to-end smoke test: masks -> split -> train -> resume -> evaluate on a tiny FAKE dataset, CPU only.
 
-It checks that the whole pipeline runs and writes its result files. The numbers it produces mean nothing
-(random fake images, 1-2 epochs). Skipped if torch or segmentation-models-pytorch is not installed.
+The fake files use EXACTLY the Aachen-Heerlen format (';'-separated polygon and point-of-interest CSVs,
+metadata with a 'type' column), so the real settings in config.py are tested; only paths and training
+size are changed. The numbers it produces mean nothing (random images, 1-2 epochs).
+Skipped if torch or segmentation-models-pytorch is not installed.
 Run: pytest -v tests/test_smoke_train.py
 """
 import json
@@ -19,35 +21,50 @@ pytest.importorskip("segmentation_models_pytorch")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import config as C  # noqa: E402
 
+POLY, POI, META = ("nature_scidata_heerlen_aachen_steel_annotations_polygon.csv",
+                   "nature_scidata_heerlen_aachen_steel_annotations_POI.csv", "nature_scidata_steel_metadata.csv")
+TYPES = ["01", "1", "2", "3", "5", "8", "10", "11", "12", "CFB2"]  # '01' and '1' are different steels
+
 
 def fake_dataset(raw, rng):
-    """10 specimens (5 at 400 C, 5 at 500 C), 3 images each; bright disks = 'MA islands'."""
-    (raw / "images").mkdir(parents=True)
-    polys, meta = [], []
+    """10 steel types x 3 images; bright disks = 'MA islands'. The 3rd image of each steel was
+    annotated but has no agreed island (empty mask); one extra image was never annotated."""
+    (raw / "images" / "PNG").mkdir(parents=True)
+    polys, pois, meta = [], [], []
     yy, xx = np.mgrid[:120, :160]
-    for k in range(10):
+    for k, steel in enumerate(TYPES):
         for j in range(3):
-            name = f"S{k}_img{j}"
+            name = f"IMG_{k * 3 + j:05d}.png"
             img = rng.integers(60, 100, (120, 160)).astype(np.uint8)
-            if j < 2:  # the third image of every specimen has no MA at all
-                cx, cy = rng.integers(30, 130), rng.integers(30, 90)
+            agreed = []
+            if j < 2:
+                cx, cy = int(rng.integers(30, 130)), int(rng.integers(30, 90))
                 img[(xx - cx) ** 2 + (yy - cy) ** 2 < 15 ** 2] = 220
-                ring = ", ".join(f"{cx + 15 * np.cos(a):.1f} {cy + 15 * np.sin(a):.1f}"
-                                 for a in np.linspace(0, 2 * np.pi, 24))
-                polys.append({"image_name": name, "polygon": f"POLYGON (({ring}))", "n_experts": 3})
-            Image.fromarray(img).save(raw / "images" / f"{name}.png")
-            meta.append({"image_name": f"{name}.png", "sample_id": f"S{k}", "temperature": 400 if k < 5 else 500})
-    pd.DataFrame(polys).to_csv(raw / "polygons.csv", index=False)
-    pd.DataFrame(meta).to_csv(raw / "metadata.csv", index=False)
+                ring = [(int(cx + 15 * np.cos(a)), int(cy + 15 * np.sin(a))) for a in np.linspace(0, 2 * np.pi, 24)]
+                polys.append({"image_url": name, "point": str((cx, cy)), "polygon": str(ring)})
+                agreed = [(cx, cy)]
+            pois.append({"image_url": name, "A": str(agreed), "B": str(agreed), "C": "[]",
+                         "doubleAgreement": str(agreed), "tripleAgreement": str(agreed if j == 0 else [])})
+            Image.fromarray(img).convert("P").save(raw / "images" / "PNG" / name)  # palette PNG like the dataset
+            meta.append({"image_url": name, "type": steel, "temperature": 400 if k % 2 else 500})
+    Image.fromarray(np.zeros((120, 160), np.uint8)).save(raw / "images" / "PNG" / "IMG_99999.png")
+    meta.append({"image_url": "IMG_99999.png", "type": "1", "temperature": 400})
+    pd.DataFrame(polys).to_csv(raw / POLY, sep=";", index=False)
+    pd.DataFrame(pois).to_csv(raw / POI, sep=";", index=False)
+    pd.DataFrame(meta).to_csv(raw / META, index=False)
 
 
 def test_full_pipeline_runs(tmp_path, monkeypatch):
     raw = tmp_path / "raw"
     fake_dataset(raw, np.random.default_rng(0))
     for k, v in {"RAW_DIR": raw, "IMAGE_DIR": raw / "images", "MASK_DIR": tmp_path / "masks",
-                 "SPLIT_FILE": tmp_path / "splits.csv", "POLYGON_CSV": raw / "polygons.csv",
-                 "METADATA_CSV": raw / "metadata.csv", "RESULTS_DIR": tmp_path / "results",
-                 "COL_AGREEMENT": "n_experts", "COL_EXPERT": None, "COL_TEMPERATURE": "temperature",
+                 "SPLIT_FILE": tmp_path / "splits.csv", "POLYGON_CSV": raw / POLY,
+                 "POI_CSV": raw / POI, "METADATA_CSV": raw / META,
+                 "RESULTS_DIR": tmp_path / "results",
+                 # the dataset settings, as in config.py (set again in case another test changed them)
+                 "CSV_SEP": ";", "COL_IMAGE": "image_url", "COL_POLYGON": "polygon", "COL_POINT": "point",
+                 "COL_AGREEMENT": None, "COL_EXPERT": None, "COL_SPECIMEN": "type", "COL_TEMPERATURE": None,
+                 "POLY_COORD_SIZE": None, "INCLUDE_IMAGES_WITHOUT_POLYGONS": True,
                  "ENCODER_WEIGHTS": None, "PATCH": 64, "EPOCHS": 1, "BATCH_SIZE": 4,
                  "PATCHES_PER_IMAGE": 2, "NUM_WORKERS": 0}.items():
         monkeypatch.setattr(C, k, v)
@@ -57,10 +74,11 @@ def test_full_pipeline_runs(tmp_path, monkeypatch):
     import train
 
     stats = make_masks.build_masks()
-    assert stats["done"] == 20 and stats["empty"] == 10 and not stats["scale_warning"]
+    assert stats["done"] == 20 and stats["empty"] == 10 and stats["skipped"] == 0 and not stats["scale_warning"]
+    assert not (C.MASK_DIR / "img_99999.png").exists(), "never-annotated image must not become an empty mask"
     split_data.make_split()
-    split = pd.read_csv(C.SPLIT_FILE)
-    assert split.groupby("sample_id").split.nunique().max() == 1
+    split = pd.read_csv(C.SPLIT_FILE, dtype={"type": str})
+    assert split.type.nunique() == 10 and split.groupby("type").split.nunique().max() == 1
 
     train.main()  # epoch 1
     res = C.RESULTS_DIR

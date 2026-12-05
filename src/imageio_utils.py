@@ -44,7 +44,7 @@ def read_gray_uint8(path):
     """Read any image as 8-bit grayscale. 16-bit images are rescaled to 0..255, not clipped."""
     im = Image.open(path)
     arr = np.array(im)
-    if arr.ndim == 3:
+    if arr.ndim == 3 or im.mode == "P":  # colour, or palette image (the dataset's PNGs are palette PNGs)
         arr = np.array(im.convert("L"))
     if arr.dtype != np.uint8:
         arr = arr.astype(np.float64)

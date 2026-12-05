@@ -37,7 +37,7 @@ def main():
     model.load_state_dict(torch.load(C.RESULTS_DIR / "best_unet.pt", map_location=device))
     model.eval()
 
-    split = pd.read_csv(C.SPLIT_FILE)
+    split = pd.read_csv(C.SPLIT_FILE, dtype={C.COL_SPECIMEN: str})
     test = split[split.split == "test"]
     if test.empty:
         raise ValueError("no test images in splits.csv")
