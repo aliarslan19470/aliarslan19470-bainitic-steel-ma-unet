@@ -1,0 +1,9 @@
+data/
+*.pt
+results/overlays/
+results/mask_check/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+tests/_tmp/

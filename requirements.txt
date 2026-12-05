@@ -1,0 +1,9 @@
+# Google Colab already ships torch with CUDA: do NOT reinstall torch there.
+# On a local machine, install torch first (https://pytorch.org), then this file.
+# Exact versions used for the reported results are saved by `pip freeze > results/environment.txt`.
+segmentation-models-pytorch>=0.3.3,<0.6
+numpy>=1.24
+pandas>=1.5
+pillow>=9.0
+opencv-python-headless>=4.7
+pytest>=7.0
