@@ -35,6 +35,7 @@ dataset. The steps below explain what each cell does.
    !python src/split_data.py
    !python src/train.py        # resumes from MyDrive/ma_results/last.pt if it exists
    !python src/evaluate.py
+   !python src/morphology.py   # island size and shape, predicted vs. labelled
    !pip freeze > $MA_RESULTS_DIR/environment.txt
    ```
    Training: 20 epochs, about 1–2 hours on a T4 (estimate). **If Colab disconnects:** run steps 1–4 again

@@ -516,3 +516,28 @@ def test_requirements_have_versions():
 def test_gitignore_excludes_data_weights_and_results():
     gi = (ROOT / ".gitignore").read_text().split()
     assert "data/" in gi and "*.pt" in gi
+
+
+# =========================================================================== island size and shape
+def test_island_stats_on_known_shapes():
+    from metrics import island_stats
+    m = np.zeros((100, 100), bool)
+    m[10:20, 10:50] = True    # 10 x 40 block: area 400, aspect ratio 4, convex
+    m[60:90, 60:90] = True    # 30 x 30 square: aspect ratio 1
+    m[95, 5:8] = True         # 3-pixel speck: below MIN_ISLAND_AREA, not an island
+    t = island_stats(m).sort_values("area_px").reset_index(drop=True)
+    assert len(t) == 2
+    assert t.area_px.tolist() == [400, 900]
+    assert np.allclose(t.aspect_ratio, [4.0, 1.0])
+    assert np.allclose(t.solidity, 1.0)
+    assert np.isclose(t.eq_diameter_px[1], np.sqrt(4 * 900 / np.pi))
+
+
+def test_island_stats_l_shape_is_not_solid_and_empty_mask():
+    from metrics import island_stats
+    m = np.zeros((60, 60), bool)
+    m[10:50, 10:20] = True
+    m[40:50, 10:50] = True    # L-shape: concave, so solidity clearly below 1
+    t = island_stats(m)
+    assert len(t) == 1 and 0.4 < t.solidity[0] < 0.75
+    assert island_stats(np.zeros((20, 20), bool)).empty

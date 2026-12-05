@@ -6,7 +6,9 @@ Definitions used in the README:
 - per-image IoU: IoU of each image, then averaged. Undefined (NaN) when an image has no MA in
   either truth or prediction; such images are left out of this average only.
 - MA area fraction: MA pixels / all pixels; the error is |predicted - true| per specimen.
+- Island size and shape (island_stats): per connected MA island, in pixels.
 """
+import cv2
 import numpy as np
 import pandas as pd
 
@@ -43,6 +45,37 @@ def _dice(tp, fp, fn):
 
 def area_fraction(mask: np.ndarray) -> float:
     return float(mask.mean())
+
+
+MIN_ISLAND_AREA = 20  # px; smaller specks are noise at 4000x and are not counted as islands
+ISLAND_COLUMNS = ["area_px", "eq_diameter_px", "aspect_ratio", "solidity"]
+
+
+def island_stats(mask: np.ndarray, min_area: int = MIN_ISLAND_AREA) -> pd.DataFrame:
+    """Size and shape of every MA island (8-connected region) in a boolean mask, one row per island.
+    area_px:        number of pixels
+    eq_diameter_px: diameter of a circle with the same area
+    aspect_ratio:   long / short side of the smallest rotated rectangle around the island (1 = equiaxed,
+                    large = elongated, film-like)
+    solidity:       area / area of its convex hull (1 = convex block, low = branched or irregular)
+    """
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    rows = []
+    for i in range(1, n):  # label 0 is the background
+        area = int(stats[i, cv2.CC_STAT_AREA])
+        if area < min_area:
+            continue
+        contours, _ = cv2.findContours((labels == i).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        points = np.vstack(contours)
+        (w, h) = cv2.minAreaRect(points)[1]
+        w, h = w + 1, h + 1  # the rectangle runs through pixel centres; +1 gives the pixel extent
+        hull = cv2.convexHull(points)
+        # The hull also runs through pixel centres. Pixels covered = polygon area + perimeter / 2 + 1
+        # (Pick's theorem), so a solid block gets solidity 1, as it should.
+        hull_area = cv2.contourArea(hull) + cv2.arcLength(hull, True) / 2 + 1
+        rows.append({"area_px": area, "eq_diameter_px": float(np.sqrt(4 * area / np.pi)),
+                     "aspect_ratio": float(max(w, h) / min(w, h)), "solidity": float(min(area / hull_area, 1.0))})
+    return pd.DataFrame(rows, columns=ISLAND_COLUMNS)
 
 
 def summarize(per_image: pd.DataFrame):
