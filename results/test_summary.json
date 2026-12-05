@@ -1,0 +1,14 @@
+{
+  "test_specimens": 2,
+  "test_images": 213,
+  "iou_ma_pooled": 0.4293713770232414,
+  "iou_background_pooled": 0.9393579092498819,
+  "dice_ma_pooled": 0.6007835107450313,
+  "iou_ma_per_specimen_mean": 0.3721715317605409,
+  "iou_ma_per_specimen_std": 0.12050046631739159,
+  "iou_ma_worst_specimen": 0.2516710654431493,
+  "iou_ma_mean_per_image": 0.33430668925727713,
+  "images_without_ma_in_truth_and_prediction": 0,
+  "ma_fraction_abs_error_mean": 0.039604065736221855,
+  "suspicious": false
+}

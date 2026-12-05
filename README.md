@@ -52,19 +52,33 @@ the same side of the split.
 Pixel accuracy is not reported: background dominates and hides errors.
 
 ## Results (test steels, never seen in training)
-Not yet run on the full dataset. This table will hold only numbers produced by `src/evaluate.py`
-(`results/test_summary.json`).
+One run: U-Net ResNet-34 (ImageNet weights), 20 epochs on a Colab T4 (about 80 min), seed 42.
+Train: 6 steels / 1,195 images; validation: 2 steels / 297 images; test: steels **12** and **2** / 213 images.
+All numbers come from `results/` (written by `src/evaluate.py`); package versions in `results/environment.txt`.
 
 | Metric | Value |
 | --- | --- |
-| Test steels / images | _not yet run_ |
-| Pooled IoU, MA (all test steels) | _not yet run_ |
-| Pooled IoU, MA, per steel: mean ± std (worst) | _not yet run_ |
-| Per-image IoU, MA (mean) | _not yet run_ |
-| Background IoU (pooled) | _not yet run_ |
-| MA area fraction error (mean over steels) | _not yet run_ |
+| Test steels / images | 2 / 213 |
+| Pooled IoU, MA (all test steels) | **0.43** (Dice 0.60) |
+| Pooled IoU, MA, per steel: mean ± std (worst) | 0.37 ± 0.12 (worst 0.25, steel 12; steel 2: 0.49) |
+| Per-image IoU, MA (mean) | 0.33 |
+| Background IoU (pooled) | 0.94 |
+| MA area fraction error (mean over steels) | 0.040 (steel 12: labelled 1.8 % vs predicted 3.8 %; steel 2: 10.7 % vs 16.7 %) |
 
-Overlay examples: `results/overlays/` (yellow = correct, red = false alarm, green = missed).
+Best validation IoU (pooled) was 0.43 at epoch 18, the same as on the test steels: no sign of overfitting to
+the validation steels (`results/training_log.csv`).
+
+**Reading the numbers** (computed from `results/test_per_image.csv`):
+- The model finds most labelled MA (recall 0.62 on steel 12, 0.84 on steel 2) but also marks a lot of MA that
+  is not labelled (precision 0.30 and 0.54). It predicts more MA than labelled in 87 % of the test images.
+- This matches the label limitation below (similar-looking islands that fewer than 2 experts marked count as
+  background), but this run does not prove it: the overlays have to be checked island by island.
+- Per image, predicted and labelled MA fractions are strongly correlated (r = 0.88): the model ranks images by
+  MA content well, but over-estimates the amount.
+- Two test steels only: the gap between steel 12 (0.25) and steel 2 (0.49) shows how much one split depends on
+  which steels it holds; cross-validation (below) is needed before quoting a single number.
+
+Overlay examples: `results/overlay_examples/` (yellow = correct, red = false alarm, green = missed).
 
 ## Limitations and next steps
 - **Labels are not exhaustive.** Only islands that at least 2 experts marked have polygons; islands that look
