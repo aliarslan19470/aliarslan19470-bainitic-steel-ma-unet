@@ -65,7 +65,7 @@ def test_full_pipeline_runs(tmp_path, monkeypatch):
                  "CSV_SEP": ";", "COL_IMAGE": "image_url", "COL_POLYGON": "polygon", "COL_POINT": "point",
                  "COL_AGREEMENT": None, "COL_EXPERT": None, "COL_SPECIMEN": "type", "COL_TEMPERATURE": None,
                  "POLY_COORD_SIZE": None, "INCLUDE_IMAGES_WITHOUT_POLYGONS": True,
-                 "ENCODER_WEIGHTS": None, "PATCH": 64, "EPOCHS": 1, "BATCH_SIZE": 4,
+                 "ENCODER_WEIGHTS": None, "PATCH": 64, "EPOCHS": 2, "BATCH_SIZE": 4,
                  "PATCHES_PER_IMAGE": 2, "NUM_WORKERS": 0}.items():
         monkeypatch.setattr(C, k, v)
     import evaluate
@@ -80,13 +80,26 @@ def test_full_pipeline_runs(tmp_path, monkeypatch):
     split = pd.read_csv(C.SPLIT_FILE, dtype={"type": str})
     assert split.type.nunique() == 10 and split.groupby("type").split.nunique().max() == 1
 
-    train.main()  # epoch 1
+    train.main()  # 2 epochs
     res = C.RESULTS_DIR
     assert (res / "best_unet.pt").exists() and (res / "last.pt").exists()
-    monkeypatch.setattr(C, "EPOCHS", 2)
-    train.main()  # must resume at epoch 2, not start again
+    assert (res / "splits.csv").exists(), "a copy of the split goes with the results"
+
+    # simulate a Colab disconnect after epoch 1: the run must continue at epoch 2, not start again
+    import torch
+    ck = torch.load(res / "last.pt", weights_only=False)
+    ck["epoch"], ck["log"] = 1, ck["log"][:1]
+    ck["sched"]["last_epoch"] = ck["sched"]["_step_count"] = 1
+    torch.save(ck, res / "last.pt")
+    train.main()
     log = pd.read_csv(res / "training_log.csv")
     assert list(log.epoch) == [1, 2]
+
+    # resuming with a different number of epochs would use the wrong learning-rate schedule: refuse
+    monkeypatch.setattr(C, "EPOCHS", 3)
+    with pytest.raises(SystemExit, match="2-epoch run"):
+        train.main()
+    monkeypatch.setattr(C, "EPOCHS", 2)
 
     evaluate.main()
     per_image = pd.read_csv(res / "test_per_image.csv")
@@ -97,3 +110,12 @@ def test_full_pipeline_runs(tmp_path, monkeypatch):
     spec = pd.read_csv(res / "test_per_specimen.csv")
     assert {"iou_ma_pooled", "iou_background_pooled", "ma_fraction_abs_error"} <= set(spec.columns)
     assert len(list((res / "overlays").glob("*.png"))) == 4  # 2 per test specimen
+    by_temp = pd.read_csv(res / "test_per_temperature.csv", dtype={"specimen": str})
+    assert set(by_temp.specimen) == {"all"} | set(spec.specimen.astype(str))
+
+    import morphology
+    morphology.main()
+    summary = pd.read_csv(res / "morphology_summary.csv", dtype={"steel": str})
+    assert set(summary.source) == {"labelled", "predicted"} and (res / "morphology.png").exists()
+    labelled = summary[summary.source == "labelled"]
+    assert (labelled.islands_per_image > 0).all() and labelled.median_aspect_ratio.between(1, 2).all()

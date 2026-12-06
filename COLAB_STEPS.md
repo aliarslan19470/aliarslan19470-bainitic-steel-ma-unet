@@ -43,8 +43,8 @@ dataset. The steps below explain what each cell does.
    `train.py`, which continues from the last finished epoch.
    If the pooled test IoU is above 0.9, do not report it yet: re-check step 4 and the split first.
 6. **Publish the results.** From `MyDrive/ma_results/` download `training_log.csv`, `test_per_specimen.csv`,
-   `test_summary.json`, `test_per_image.csv`, `environment.txt` into the repository's `results/` folder on
-   your computer, and 2–3 images from `overlays/` into `results/overlay_examples/`. Copy the numbers from `test_summary.json` into the README table. Then:
+   `test_summary.json`, `test_per_image.csv`, `test_per_temperature.csv`, `splits.csv`, `morphology*.csv`,
+   `morphology.png` and `environment.txt` into the repository's `results/` folder on your computer, and 2–3 images from `overlays/` into `results/overlay_examples/`. Copy the numbers from `test_summary.json` into the README table. Then:
    ```
    git add results README.md
    git commit -m "Add test results"

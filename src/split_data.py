@@ -69,12 +69,19 @@ def make_split():
         val |= v
 
     meta["split"] = meta[C.COL_SPECIMEN].map(lambda s: "test" if s in test else "val" if s in val else "train")
-    cols = ["stem", C.COL_SPECIMEN] + ([C.COL_TEMPERATURE] if C.COL_TEMPERATURE else []) + ["split"]
+    temperature = next((c for c in (C.COL_TEMPERATURE, getattr(C, "COL_TEMPERATURE_REPORT", None))
+                        if c and c in meta.columns), None)
+    cols = ["stem", C.COL_SPECIMEN] + ([temperature] if temperature else []) + ["split"]
     meta[cols].to_csv(C.SPLIT_FILE, index=False)
+    C.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    meta[cols].to_csv(C.RESULTS_DIR / "splits.csv", index=False)  # a copy that goes with the published results
     print(meta.groupby("split")[C.COL_SPECIMEN].agg(["nunique", "count"])
           .rename(columns={"nunique": "specimens", "count": "images"}))
     for name in ("test", "val"):
         print(f"{name} specimens: {sorted(test if name == 'test' else val)}")
+    if temperature:
+        print("images per split and temperature:")
+        print(meta.groupby(["split", temperature]).size().unstack(fill_value=0))
 
 
 if __name__ == "__main__":

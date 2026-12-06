@@ -78,20 +78,27 @@ def island_stats(mask: np.ndarray, min_area: int = MIN_ISLAND_AREA) -> pd.DataFr
     return pd.DataFrame(rows, columns=ISLAND_COLUMNS)
 
 
-def summarize(per_image: pd.DataFrame):
-    """per_image needs columns: specimen, tp, fp, fn, tn, iou (per-image MA IoU).
-    Returns (per-specimen table, overall dict)."""
+def group_scores(per_image: pd.DataFrame, by="specimen") -> pd.DataFrame:
+    """Pooled scores per group of images: by specimen, by temperature, or by both (a list of columns).
+    per_image needs columns: tp, fp, fn, tn, iou (per-image MA IoU) and the `by` column(s)."""
+    by = [by] if isinstance(by, str) else list(by)
     rows = []
-    for spec, g in per_image.groupby("specimen"):
+    for key, g in per_image.groupby(by):
         tp, fp, fn, tn = (int(g[k].sum()) for k in ("tp", "fp", "fn", "tn"))
         total = tp + fp + fn + tn
         true_frac, pred_frac = (tp + fn) / total, (tp + fp) / total
-        rows.append({"specimen": spec, "images": len(g),
+        rows.append({**dict(zip(by, key if isinstance(key, tuple) else (key,))), "images": len(g),
                      "iou_ma_pooled": _iou(tp, fp, fn), "iou_background_pooled": _iou(tn, fn, fp),
                      "dice_ma_pooled": _dice(tp, fp, fn), "iou_ma_mean_per_image": g["iou"].mean(),
                      "ma_fraction_true": true_frac, "ma_fraction_pred": pred_frac,
                      "ma_fraction_abs_error": abs(pred_frac - true_frac)})
-    spec = pd.DataFrame(rows).set_index("specimen")
+    return pd.DataFrame(rows).set_index(by)
+
+
+def summarize(per_image: pd.DataFrame):
+    """per_image needs columns: specimen, tp, fp, fn, tn, iou (per-image MA IoU).
+    Returns (per-specimen table, overall dict)."""
+    spec = group_scores(per_image, "specimen")
     tp, fp, fn, tn = (int(per_image[k].sum()) for k in ("tp", "fp", "fn", "tn"))
     overall = {
         "test_specimens": int(len(spec)), "test_images": int(len(per_image)),

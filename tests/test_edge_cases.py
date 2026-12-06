@@ -276,7 +276,8 @@ def test_16bit_rescaled_to_full_range_not_clipped(tmp_path):
 
 def test_palette_png_is_read_as_grey_levels(tmp_path):
     """The dataset's PNGs are palette ('P') images: read the grey value, not the palette index."""
-    im = Image.fromarray(np.array([[0, 1], [2, 3]], np.uint8), mode="P")
+    im = Image.new("P", (2, 2))
+    im.putdata([0, 1, 2, 3])  # palette indices
     im.putpalette([200, 200, 200, 10, 10, 10, 90, 90, 90, 255, 255, 255] + [0] * 756)  # not a grey ramp
     im.save(tmp_path / "p.png")
     assert imageio_utils.read_gray_uint8(tmp_path / "p.png").tolist() == [[200, 10], [90, 255]]
@@ -541,3 +542,46 @@ def test_island_stats_l_shape_is_not_solid_and_empty_mask():
     t = island_stats(m)
     assert len(t) == 1 and 0.4 < t.solidity[0] < 0.75
     assert island_stats(np.zeros((20, 20), bool)).empty
+
+
+# =========================================================================== QA fixes
+def test_unreadable_point_is_skipped_not_fatal(env, monkeypatch):
+    """One malformed point in the polygon CSV must not stop the whole mask run."""
+    poi_csv = C.RAW_DIR / "poi.csv"
+    monkeypatch.setattr(C, "COL_AGREEMENT", None)
+    monkeypatch.setattr(C, "CSV_SEP", ";")
+    monkeypatch.setattr(C, "POI_CSV", poi_csv)
+    save_img("a.png", 40, 40)
+    pd.DataFrame([
+        {"image_name": "a.png", "point": "(5, 5)", "polygon": "[(0, 0), (20, 0), (20, 20), (0, 20)]"},
+        {"image_name": "a.png", "point": "(12, ", "polygon": "[(25, 25), (35, 25), (35, 35)]"},  # broken
+    ]).to_csv(C.POLYGON_CSV, sep=";", index=False)
+    pd.DataFrame([{"image_name": "a.png", "A": "[]", "B": "[]", "C": "[]",
+                   "doubleAgreement": "[(5, 5), (oops", "tripleAgreement": "[(5, 5)]"}]  # broken cell too
+                 ).to_csv(poi_csv, sep=";", index=False)
+    stats = make_masks.build_masks()
+    assert stats["done"] == 1 and stats["skipped"] == 1
+    assert read_mask("a")[10, 10] == 255
+
+
+def test_group_scores_by_temperature():
+    from metrics import confusion, group_scores
+    t = np.zeros((10, 10), bool); t[:5] = True
+    rows = [{"specimen": "12", "temperature": 400, **confusion(t, t), "iou": 1.0},
+            {"specimen": "12", "temperature": 500, **confusion(np.zeros_like(t), t), "iou": 0.0},
+            {"specimen": "2", "temperature": 400, **confusion(t, t), "iou": 1.0}]
+    g = group_scores(pd.DataFrame(rows), "temperature")
+    assert g.loc[400, "iou_ma_pooled"] == 1.0 and g.loc[500, "iou_ma_pooled"] == 0.0
+    assert g.loc[400, "images"] == 2
+    both = group_scores(pd.DataFrame(rows), ["specimen", "temperature"])
+    assert both.loc[("12", 500), "iou_ma_pooled"] == 0.0 and len(both) == 3
+
+
+def test_split_saves_temperature_and_a_results_copy(env, monkeypatch):
+    monkeypatch.setattr(C, "COL_TEMPERATURE_REPORT", "temperature")
+    write_masks_and_meta([{"image_name": f"x{i}.png", "sample_id": f"S{i % 10}",
+                           "temperature": 400 if i % 3 else 500} for i in range(30)])
+    split_data.make_split()
+    s = pd.read_csv(C.SPLIT_FILE)
+    assert "temperature" in s.columns
+    assert (C.RESULTS_DIR / "splits.csv").read_text() == C.SPLIT_FILE.read_text()

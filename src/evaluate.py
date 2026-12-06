@@ -3,6 +3,7 @@
 Writes to RESULTS_DIR:
 - test_per_image.csv     pixel counts, IoU, Dice and MA area fraction for every test image
 - test_per_specimen.csv  pooled IoU (MA and background), Dice, MA area-fraction error per specimen
+- test_per_temperature.csv the same per transformation temperature (all test steels, then per steel)
 - test_summary.json      the numbers for the README table
 - overlays/              2 images per specimen: yellow = correct, red = false alarm, green = missed
 Truth = majority of experts. Metric definitions: see metrics.py and the README.
@@ -17,7 +18,7 @@ from PIL import Image
 
 import config as C
 from inference import predict_prob
-from metrics import area_fraction, confusion, iou_dice, majority, summarize
+from metrics import area_fraction, confusion, group_scores, iou_dice, majority, summarize
 from patches import load_pair_uint8
 
 OVERLAYS_PER_SPECIMEN = 2
@@ -43,13 +44,15 @@ def main():
         raise ValueError("no test images in splits.csv")
     out_dir = C.RESULTS_DIR / "overlays"
     out_dir.mkdir(parents=True, exist_ok=True)
+    temperature = next((c for c in (C.COL_TEMPERATURE, C.COL_TEMPERATURE_REPORT) if c and c in test.columns), None)
     rows, saved = [], {}
     for _, r in test.iterrows():
         img, mask = load_pair_uint8(r["stem"])
         pred = predict_prob(model, img, device) > 0.5
         truth = majority(mask)
         iou, dsc = iou_dice(pred, truth)
-        rows.append({"stem": r["stem"], "specimen": r[C.COL_SPECIMEN], **confusion(pred, truth),
+        rows.append({"stem": r["stem"], "specimen": r[C.COL_SPECIMEN],
+                     **({"temperature": r[temperature]} if temperature else {}), **confusion(pred, truth),
                      "iou": iou, "dice": dsc,
                      "ma_fraction_true": area_fraction(truth), "ma_fraction_pred": area_fraction(pred)})
         spec = r[C.COL_SPECIMEN]
@@ -63,6 +66,13 @@ def main():
     spec.to_csv(C.RESULTS_DIR / "test_per_specimen.csv")
     (C.RESULTS_DIR / "test_summary.json").write_text(json.dumps(overall, indent=2))
     print(spec.round(3).to_string())
+    if temperature:  # the proposal's success rule is per temperature: report it
+        # one block for all test steels together, then one block per steel
+        by_temp = pd.concat({"all": group_scores(df, "temperature"),
+                             **{str(s): group_scores(g, "temperature") for s, g in df.groupby("specimen")}},
+                            names=["specimen"])
+        by_temp.to_csv(C.RESULTS_DIR / "test_per_temperature.csv")
+        print(by_temp.round(3).to_string())
     print(json.dumps(overall, indent=2))
     if overall["suspicious"]:
         print("WARNING: pooled test IoU > 0.9 is unusually high for MA islands. Before reporting it, "

@@ -49,6 +49,8 @@ COL_SPECIMEN = "type"                    # steel sample (10 values; read as text
 # Five steels were transformed at both 400 and 500 C, so splitting by steel keeps BOTH temperatures
 # of a steel on the same side. That makes stratifying by temperature impossible: keep this None.
 COL_TEMPERATURE = None
+# Not used for splitting: copied into splits.csv so the test scores are also reported per temperature.
+COL_TEMPERATURE_REPORT = "temperature"
 MAX_SPECIMENS = 20                       # the dataset has 10 steels; more means a wrong column
 IMAGE_DIR = RAW_DIR / "images"
 

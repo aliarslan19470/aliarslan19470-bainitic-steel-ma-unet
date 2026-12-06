@@ -79,6 +79,9 @@ def main():
     start, best, log = 0, -1.0, []
     if last_path.exists():  # resume after a Colab disconnect
         ck = torch.load(last_path, map_location=device, weights_only=False)  # our own file
+        if ck.get("epochs", C.EPOCHS) != C.EPOCHS:  # the learning-rate schedule was planned for that length
+            raise SystemExit(f"{last_path} belongs to a {ck['epochs']}-epoch run but EPOCHS = {C.EPOCHS}. "
+                             f"Set EPOCHS back to {ck['epochs']} to resume, or delete last.pt to start again.")
         model.load_state_dict(ck["model"]); opt.load_state_dict(ck["opt"])
         sched.load_state_dict(ck["sched"]); scaler.load_state_dict(ck["scaler"])
         start, best, log = ck["epoch"], ck["best"], ck["log"]
@@ -106,7 +109,8 @@ def main():
             best = val_iou
             torch.save(model.state_dict(), best_path)
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(),
-                    "scaler": scaler.state_dict(), "epoch": epoch + 1, "best": best, "log": log}, last_path)
+                    "scaler": scaler.state_dict(), "epoch": epoch + 1, "epochs": C.EPOCHS, "best": best,
+                    "log": log}, last_path)
         pd.DataFrame(log).to_csv(C.RESULTS_DIR / "training_log.csv", index=False)
     if best < 0:
         raise RuntimeError("validation IoU was never computed: do the val masks contain any MA?")

@@ -56,8 +56,12 @@ def parse_points(value):
     """'[(616, 319), (820, 286)]' or '(627, 319)' -> set of (x, y) tuples; empty set if missing."""
     if not isinstance(value, str) or not value.strip():
         return set()
-    v = ast.literal_eval(value)
-    return {tuple(v)} if v and not isinstance(v[0], (tuple, list)) else {tuple(p) for p in v}
+    try:
+        v = ast.literal_eval(value)
+        return {tuple(v)} if v and not isinstance(v[0], (tuple, list)) else {tuple(p) for p in v}
+    except (ValueError, SyntaxError, TypeError):
+        print(f"  unreadable point list skipped: {value[:40]!r}")
+        return set()  # a polygon whose point cannot be read gets no agreement: skipped and counted
 
 
 def agreement_from_poi(df):

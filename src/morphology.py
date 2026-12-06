@@ -17,7 +17,7 @@ import torch
 
 import config as C
 from inference import predict_prob
-from metrics import confusion, island_stats, majority
+from metrics import ISLAND_COLUMNS, confusion, island_stats, majority
 from patches import load_pair_uint8
 
 matplotlib.use("Agg")  # no screen needed
@@ -26,21 +26,24 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 def measure(model, test, device):
     islands, per_image = [], []
-    for k, r in enumerate(test.itertuples()):
-        img, mask = load_pair_uint8(r.stem)
+    for k, (_, r) in enumerate(test.iterrows()):
+        img, mask = load_pair_uint8(r["stem"])
         pred = predict_prob(model, img, device) > 0.5
         truth = majority(mask)
-        per_image.append({"stem": r.stem, "steel": getattr(r, C.COL_SPECIMEN), **confusion(pred, truth),
+        per_image.append({"stem": r["stem"], "steel": r[C.COL_SPECIMEN], **confusion(pred, truth),
                           "frac_predicted": pred.mean(), "frac_labelled": truth.mean()})
         for source, m in (("predicted", pred), ("labelled", truth)):
             t = island_stats(m)
             t.insert(0, "source", source)
-            t.insert(0, "steel", getattr(r, C.COL_SPECIMEN))
-            t.insert(0, "stem", r.stem)
-            islands.append(t)
+            t.insert(0, "steel", r[C.COL_SPECIMEN])
+            t.insert(0, "stem", r["stem"])
+            if not t.empty:  # an image without islands adds no rows
+                islands.append(t)
         if (k + 1) % 25 == 0:
             print(f"  {k + 1}/{len(test)} images")
-    return pd.concat(islands, ignore_index=True), pd.DataFrame(per_image)
+    columns = ["stem", "steel", "source"] + ISLAND_COLUMNS
+    table = pd.concat(islands, ignore_index=True) if islands else pd.DataFrame(columns=columns)
+    return table, pd.DataFrame(per_image)
 
 
 def summarize_islands(islands, per_image):

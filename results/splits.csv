@@ -1,0 +1,11 @@
+stem,sample_id,split
+img_00,S0,train
+img_01,S0,train
+img_02,S1,train
+img_03,S1,train
+img_04,S2,val
+img_05,S2,val
+img_06,S3,train
+img_07,S3,train
+img_08,S4,test
+img_09,S4,test

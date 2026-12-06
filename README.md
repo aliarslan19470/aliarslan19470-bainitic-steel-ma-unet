@@ -112,9 +112,15 @@ non-MA class. *MA area fraction error*: |predicted − labelled| per steel. Pixe
 background dominates and hides errors.
 
 ## 6. Results (test steels 12 and 2, never seen in training)
-One run: 20 epochs on a Colab T4 (about 80 min), seed 42. Train: 6 steels / 1,195 images; validation: 2 steels /
-297 images; test: 2 steels / 213 images. Every number below is in [`results/`](results/); package versions in
+One run: 20 epochs on a Colab T4 (about 80 min), seed 42. Every number below is in [`results/`](results/);
+the exact split of every image is in [`results/splits.csv`](results/splits.csv); package versions in
 `results/environment.txt`.
+
+| Split | Steels | Images at 400 °C | Images at 500 °C |
+| --- | --- | --- | --- |
+| Train | 1, 10, 11, CFB2, 8, 03 | 630 | 565 |
+| Validation (model selection) | 01, 5 | 0 | 297 |
+| Test (never seen) | 12, 2 | 175 | 38 |
 
 ### Segmentation
 | Metric | Value |
@@ -127,6 +133,23 @@ One run: 20 epochs on a Colab T4 (about 80 min), seed 42. Train: 6 steels / 1,19
 
 The best validation IoU (0.43, epoch 18) equals the test IoU: no sign of overfitting to the validation steels
 (`results/training_log.csv`).
+
+### Per transformation temperature
+The proposal's success rule is set per temperature, so the test scores are also split by temperature
+([`results/test_per_temperature.csv`](results/test_per_temperature.csv)):
+
+| Test images | Images | Pooled IoU, MA | MA fraction: labelled → predicted |
+| --- | --- | --- | --- |
+| all test steels, 400 °C | 175 | 0.44 | 6.3 % → 10.3 % |
+| all test steels, 500 °C | 38 | 0.25 | 1.5 % → 3.4 % |
+| steel 12 at 400 °C | 88 | 0.25 | 2.0 % → 4.0 % |
+| steel 12 at 500 °C | 38 | 0.25 | 1.5 % → 3.4 % |
+| steel 2 at 400 °C | 87 | 0.49 | 10.7 % → 16.7 % |
+
+The 500 °C test images all come from one steel (12), and within that steel 400 °C and 500 °C score the same.
+So the gap between the temperature rows reflects the steel, not the temperature: this split cannot separate
+the two. The validation steels (01 and 5) were all transformed at 500 °C, so the model was selected on 500 °C
+images only. A temperature effect needs a split with several held-out steels at each temperature (§8).
 
 ### Measurement: fraction, size and shape
 Every MA island (connected region, at least 20 px) was measured in the model's prediction and in the expert
@@ -178,7 +201,10 @@ genuine model errors. Image IoU 0.27. More examples in [`results/overlay_example
 
 ## 8. Limitations and next steps
 - Labels cover only islands that at least 2 experts marked (see §7).
-- 10 steels only: next, steel-level 5-fold cross-validation, reporting mean ± std over folds.
+- 10 steels only: next, steel-level 5-fold cross-validation, reporting mean ± std over folds, with each
+  temperature represented among the held-out steels.
+- Two of the six training steels contribute very few images (steel 03: 3, steel 8: 13), so the model learned
+  mainly from four steels.
 - Sizes are in pixels: the dataset gives the magnification (4000×) but not the pixel size; µm need the
   microscope calibration.
 - Blocky vs. film is not separated yet: the aspect-ratio distribution is measured, but a threshold should be
@@ -204,8 +230,9 @@ genuine model errors. Image IoU 0.27. More examples in [`results/overlay_example
   `src/evaluate.py`, `src/morphology.py` (training needs a GPU).
 - **Tests** (no GPU, no data): `pip install -r requirements.txt` (plus torch), then `pytest -v tests/`. One test
   runs the whole pipeline on a tiny fake dataset in the real dataset's file format.
-- **Reproducibility:** fixed seed (42), split saved to `data/splits.csv`, exact package versions in
-  `results/environment.txt`.
+- **Reproducibility:** fixed seed (42), the split of every image in `results/splits.csv`, exact package
+  versions in `results/environment.txt`. Re-running the evaluation with the saved model on a CPU gave the same
+  scores to 4 decimals (pooled IoU 0.4294; GPU and CPU rounding differ on 0.003 % of the pixels).
 
 ## References
 - Guo et al., *Materials* 13 (2020) 3017.
