@@ -1,6 +1,6 @@
 # Measuring blocky martensite–austenite (MA) in bainitic steel from SEM images
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/aliarslan19470/bainitic-steel-ma-unet/blob/main/colab_run.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/aliarslan19470/aliarslan19470-bainitic-steel-ma-unet/blob/main/colab_run.ipynb)
 
 **Arslan Ali** · Code sample for the research proposal *"Quantifying Blocky Martensite–Austenite Constituents in
 Laser-Cladded Nano-Bainitic Coatings from SEM Images"* (proposed for Prof. Yanbing Guo, Shanghai Maritime

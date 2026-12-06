@@ -14,8 +14,8 @@ dataset. The steps below explain what each cell does.
 2. **Code, packages, tests** (torch is already installed on Colab):
    ```
    %cd /content
-   !git clone https://github.com/aliarslan19470/bainitic-steel-ma-unet.git || git -C bainitic-steel-ma-unet pull
-   %cd /content/bainitic-steel-ma-unet
+   !git clone https://github.com/aliarslan19470/aliarslan19470-bainitic-steel-ma-unet.git || git -C aliarslan19470-bainitic-steel-ma-unet pull
+   %cd /content/aliarslan19470-bainitic-steel-ma-unet
    !pip install -q -r requirements.txt
    !python -m pytest -q tests/
    ```
